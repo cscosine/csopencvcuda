@@ -133,7 +133,7 @@ The project version (`5.1.0`, tracking the OpenCV release being built) is define
 
 1. **Repos Update**:
    - Downloads the csCMake release package pinned in [`csopencvcuda_project.py`](csopencvcuda_project.py) (`cscmake_version`, e.g. `1.0.0`) and unpacks it into `_csw/csCMake`, where the presets of the OpenCV fork find it (sibling layout).
-   - Shallow clones (`depth=1`) of `cscosine/opencv` and `cscosine/opencv_contrib` at the tags configured in [`csopencvcuda_project.py`](csopencvcuda_project.py) (`v5.1.0-cuda.1`: the `cuda` variant of both forks, see their `cscosine/README.md`; releases are tagged after the fork tag they ship, `v5.1.0-cuda.1-rc1`, `v5.1.0-cuda.1`).
+   - Shallow clones (`depth=1`) of `cscosine/opencv` and `cscosine/opencv_contrib` at the tags configured in [`csopencvcuda_project.py`](csopencvcuda_project.py) (`v5.1.0-cuda.2`: the `cuda` variant of both forks, see their `cscosine/README.md`; releases are tagged after the fork tag they ship, `v5.1.0-cuda.2-rc1`, `v5.1.0-cuda.2`).
 2. **Install Build Dependencies (csopencvcuda)**:
    - All environment-replication steps: Microsoft fonts EULA pre-accept, libunwind removal (Ubuntu 22.04), apt dev packages, **CUDA and cuDNN toolkits**, numpy (Windows).
    - Precompiled `eigen3` downloaded from the [third_party_base_libs](https://github.com/cscosine/third_party_base_libs) provider (`ManifestGithub` + `StepGetPrecompiledLibGithub`).
