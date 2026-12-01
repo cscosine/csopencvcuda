@@ -70,7 +70,7 @@ def create_orchestrator() -> OptionalOrchestratorWithReport:
     base_target_dir = Path("_csw")
     base_install_dir = base_target_dir / Path("install")
     base_libs_dir = base_target_dir / Path("libs")
-    cscmake_version = "1.2.0"
+    cscmake_version = "1.3.0"
 
     o = create_default_orchestrator(
         name="csopencvcuda",
