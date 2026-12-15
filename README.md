@@ -1,40 +1,13 @@
 # csopencvcuda
 
-Automated cross-platform build system and CI pipeline recipe for **OpenCV with CUDA support** (targeting **v5.1.0**), powered by [**csorchestrator**](https://github.com/cscosine/csorchestrator).
-
-> [!CAUTION]
-> ## ⚠️ Known Build Limitations — Read Before Building
->
-> ### 1. Visual Studio 2026 (VS 2026) is NOT built — VS 2022 only
-> VS 2026 (`Visual Studio 18 2026`, runner `windows-2025-vs2026`) was removed
-> from the build matrix in [`utils/build_matrix.py`](utils/build_matrix.py):
-> the remote (GitHub Actions) build **fails downloading cuDNN** on that runner.
-> Only `Visual Studio 17 2022` on `windows-2022` is built, and `opencv_mapping()`
-> in [`csopencvcuda_config.py`](csopencvcuda_config.py) resolves Windows consumers
-> to `MSVC_17_2022`.
->
-> ### 2. Local Ubuntu 22.04 build needs an explicit CUDA path, CI does not
-> The OpenCV CMake preset (csCMake) as committed works on GitHub CI but
-> **does NOT configure locally on Ubuntu 22.04** (CUDA not found). Setting
-> explicitly:
-> ```cmake
-> CMAKE_CUDA_COMPILER="/usr/local/cuda-13.3/bin/nvcc"
-> CUDA_TOOLKIT_ROOT_DIR="/usr/local/cuda-13.3"
-> ```
-> fixes the local configure but **breaks the remote (CI) build**, so it is
-> intentionally NOT committed. Local root cause (observed): `/usr/bin/nvcc`
-> is a stale CUDA 11.5 while the real CUDA 13.3 toolkit installed by the recipe
-> lives in `/usr/local/cuda-13.3/bin/nvcc` — CMake's default discovery picks the
-> wrong one locally, whereas clean CI runners resolve correctly. Ubuntu 24.04
-> local behavior not yet tested.
-> See [Local Execution Policy](#local-execution-policy-build-guard): full local
-> OpenCV+CUDA builds are discouraged; use `pytest` or workflow re-generation
-> for local checks.
+OpenCV 5 with CUDA and cuDNN, for Linux and Windows x64, as a binary package, built with
+[csorchestrator](https://github.com/cscosine/csorchestrator). Without a GPU:
+[csopencvcpu](https://github.com/cscosine/csopencvcpu).
 
 <!-- cs-template:begin (this block is owned by cs-project-template: do not edit; the rest of the file is the project's) -->
 ## Getting started
 
-Requires Python 3.11 or newer and Git.
+Requires Python 3.11 or newer, Git and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
 ./setup.sh                    # Windows: .\setup.ps1
@@ -42,27 +15,32 @@ source .venv/bin/activate     # Windows: .\.venv\Scripts\Activate.ps1
 ```
 
 `setup.sh` creates `.venv`, installs the project with its development tools and csorchestrator, and installs the
-pre-commit hooks.
+pre-commit hooks. It installs with uv, which is faster than pip and keeps each package once on the disk for all the
+projects. Without uv: `./setup.sh --pip` (Windows: `.\setup.ps1 -Pip`).
 
-csorchestrator: `setup.sh` installs the pinned version (v0.1.4). Another one:
+csorchestrator, with its GUI and TUI: `setup.sh` installs the pinned version (next). Another one:
 `./setup.sh --csorchestrator=<tag or branch>`; a local clone, editable: `./setup.sh --csorchestrator=../csorchestrator`
 (Windows: `.\setup.ps1 -CsOrchestrator <...>`).
 
-Run the recipe locally, regenerate the GitHub workflow after changing it:
+The recipe, `csopencvcuda_project.py`, says what is built and released. It runs here, and the GitHub workflow is
+generated from it (a pre-commit hook does it at every commit):
 
 ```bash
-python csopencvcuda_project.py
-python csopencvcuda_project.py generate-github-workflow
+csorchestrator --recipe csopencvcuda_project.py describe         # its steps and profiles
+csorchestrator --recipe csopencvcuda_project.py run              # the variants of this machine (--variant gcc: one compiler)
+csorchestrator --recipe csopencvcuda_project.py gui              # the same from a window (tui: in the terminal)
+csorchestrator --recipe csopencvcuda_project.py generate github  # the workflow, after a change of the recipe
 ```
+
+In VS Code, "Tasks: Run Task": check out everything, check out and build, build, open the GUI.
 
 Generated files, never edited by hand:
 
 | Path | Made by | |
 |---|---|---|
-| `.github/workflows/csopencvcuda.yml` | `csopencvcuda_project.py generate-github-workflow` | Edit the recipe, then regenerate |
-| `csorchestratorsdk/` | csorchestrator, at the same command | The release-manifest helpers the CI runs, without installing csorchestrator |
-| `dependencies/` | csorchestrator, at the same command | The manifests and recipes of the releases this project builds on |
-| `_csw/` *(git-ignored)* | a local run of `csopencvcuda_project.py` | Sources, builds, installs, deploy archives; delete it to start clean |
+| `.github/workflows/csopencvcuda.yml` | `generate github` | Edit the recipe, then regenerate |
+| `.github/workflows/csopencvcuda-retry.yml` | the same command | Runs again the jobs GitHub had no runner for |
+| `_csw/` *(git-ignored)* | a local run | Sources, builds, installs, releases; `csorchestrator --recipe csopencvcuda_project.py clean all` deletes it |
 
 Checks and tests:
 
@@ -79,7 +57,7 @@ branch: `copier update --defaults`.
 
 `./open-code.sh [filter]` (Windows: `.\open-code.ps1 [filter]`) opens VS Code with the venv active. When the project has
 C++ sources of its own (a `CMakeLists.txt` and a `csCMakeProjectSetup.json`), it attaches the window to one of their
-builds, made by a local run of the recipe (`python csopencvcuda_project.py`); before the first build it opens a
+builds, made by a local run of the recipe (`csorchestrator --recipe csopencvcuda_project.py run`); before the first build it opens a
 Python-only window. Without C++ sources it opens the folder.
 The filter is a part of the build folder name or of the compiler (`gcc`, `clang`, `msvc`, `clang-cl`),
 needed when there are several builds.
@@ -113,93 +91,107 @@ Every day:
 
 ## Overview
 
-Building OpenCV from source with CUDA support across multiple platforms is complex and error-prone (CUDA/cuDNN toolkits, image codec dev packages, GPU architectures). **csopencvcuda** defines a declarative build and packaging recipe in Python using the `csorchestrator` framework:
+**csopencvcuda** builds OpenCV 5 with the modules of opencv_contrib, with CUDA and cuDNN, and releases it as a binary
+package, `opencv`. The recipe, [`csopencvcuda_project.py`](csopencvcuda_project.py), is written with csorchestrator 1.0;
+the GitHub workflow ([`.github/workflows/csopencvcuda.yml`](.github/workflows/csopencvcuda.yml)) is generated from it.
 
-- The build pipeline, dependencies, and installation steps are defined in Python code.
-- Cross-platform CI workflows (e.g. [`.github/workflows/csopencvcuda.yml`](.github/workflows/csopencvcuda.yml)) are automatically generated.
-- Build artifacts, manifests, and release archives (`.tar.gz` bundles) are assembled consistently across environments.
+> [!IMPORTANT]
+> Do not build OpenCV on your machine (`csorchestrator --recipe csopencvcuda_project.py run`): it takes hours and a lot of
+> disk. The tests (`pytest`), the generation of the workflow and a configure alone (below) are enough to check a change;
+> the builds run on GitHub.
+
+### Configure alone
+
+A profile of this machine, in `cs-workspace.local.toml` (not committed), stops before the build:
+
+```toml
+[profiles.configure]
+description = "what the system has, the checkouts, eigen3, and OpenCV configured"
+select = [
+  { step = "system" },
+  { tag = "checkout" },
+  { step = "provide" },
+  { step = "build/opencv", actions = ["configure"] },
+]
+```
+
+`csorchestrator --recipe csopencvcuda_project.py run -p configure --variant gcc`: OpenCV's summary says the version of CUDA
+and cuDNN it found.
+
+---
+
+## CUDA and cuDNN
+
+| | Version | Ubuntu | Windows |
+|---|---|---|---|
+| CUDA | 13.3.1 | NVIDIA's apt repository, `/usr/local/cuda-13.3` | NVIDIA's archives, `C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.3` |
+| cuDNN (for CUDA 13) | 9.24.0 | NVIDIA's apt repository | NVIDIA's archive, `C:/Program Files/NVIDIA/CUDNN/v9.24.0-cuda13` |
+
+The recipe has them as software of the system, with the scripts of [`nvidia/`](nvidia): a check, which says if that very
+version is there, and an install. They are in the manifest of the release, so the projects that take `opencv` check and
+install the same.
+
+- **On GitHub**: installed when missing, tried again when a download fails.
+- **On your machine**: only checked. What is missing is said with the command that installs it, to run yourself: it needs
+  `sudo` (on Windows, a terminal opened as administrator).
+
+Only the parts OpenCV uses are installed: the compiler, cuBLAS, cuFFT, NPP and cuDNN; about 2 GB of downloads, instead of
+6 (Linux) and 4.5 (Windows) for NVIDIA's whole packages. A toolkit installed in another way is as good, when it has that
+version. On Windows NVIDIA's installers are not used: the one of cuDNN fails on GitHub's runner of Visual Studio 2026.
+
+A new version: the constants at the top of the recipe, and the folders in the presets of the fork of opencv
+(`csCMakeProjectSetup.json`).
 
 ---
 
 ## Architecture & Build Pipeline
 
-The core build recipe is defined in [`csopencvcuda_project.py`](csopencvcuda_project.py) and executed across the matrix defined in [`utils/build_matrix.py`](utils/build_matrix.py).
+### Sources
 
-### Version Alignment
+The cscosine forks [opencv](https://github.com/cscosine/opencv) and
+[opencv_contrib](https://github.com/cscosine/opencv_contrib), same layout and same tags: the upstream release, the commits
+common to the CPU and the CUDA builds, then the CUDA setup (opencv's `cscosine/README.md`). What is built and how (modules,
+options, the GPU architectures, csCMake presets) is in the fork of opencv, `csCMakeProjectSetup.json`. opencv_contrib has no
+build of its own: opencv's reads its sources.
 
-The project version (`5.1.0`, tracking the OpenCV release being built) is defined in [`csopencvcuda_project.py`](csopencvcuda_project.py) (`OPENCV_VERSION`) and mirrored in [`pyproject.toml`](pyproject.toml) — keep the two aligned when bumping the version.
+### Version
 
-### Execution Phases
+`OPENCV` in [`csopencvcuda_project.py`](csopencvcuda_project.py) is the version of OpenCV (the same in
+[`pyproject.toml`](pyproject.toml)) and of the package `opencv`; `VERSION` is the release's, `<OpenCV>-cuda.<n>`, with `n`
+our build level: a rebuild of the same OpenCV (a change of the forks, another CUDA, new providers) is the next `n`. The two
+forks are tagged `v<VERSION>` too, on the commits built.
 
-1. **Repos Update**:
-   - Downloads the csCMake release package pinned in [`csopencvcuda_project.py`](csopencvcuda_project.py) (`cscmake_version`, e.g. `1.0.0`) and unpacks it into `_csw/csCMake`, where the presets of the OpenCV fork find it (sibling layout).
-   - Shallow clones (`depth=1`) of `cscosine/opencv` and `cscosine/opencv_contrib` at the tags configured in [`csopencvcuda_project.py`](csopencvcuda_project.py) (`v5.1.0-cuda.2`: the `cuda` variant of both forks, see their `cscosine/README.md`; releases are tagged after the fork tag they ship, `v5.1.0-cuda.2-rc1`, `v5.1.0-cuda.2`).
-2. **Install Build Dependencies (csopencvcuda)**:
-   - All environment-replication steps: Microsoft fonts EULA pre-accept, libunwind removal (Ubuntu 22.04), apt dev packages, **CUDA and cuDNN toolkits**, numpy (Windows).
-   - Precompiled `eigen3` downloaded from the [third_party_base_libs](https://github.com/cscosine/third_party_base_libs) provider (`ManifestGithub` + `StepGetPrecompiledLibGithub`).
-   - Defined in [`csopencvcuda_config.py`](csopencvcuda_config.py) (`install_build_dependencies()`), so that consumers of the precompiled archives can replicate the exact same toolchain and dependencies.
-   - **All steps are idempotent**: presence is checked first (e.g. `nvcc` on disk, `dpkg -s`), so already-installed CUDA/cuDNN (multi-GB downloads) are skipped.
-3. **Configure-Build-Test-Install**:
-   - Runs the csCMake CMake workflow presets on `_csw/opencv` for config `DEBUG_RELEASE` (single-config generators run debug+release, multi-config run debug-release).
-   - On Windows, runs under PowerShell with a PATH sanitization prefix that removes MinGW/Strawberry entries conflicting with MSVC.
-4. **Create and Upload Artifacts**:
-   - Extracts package versions from the installed CMake config packages, creates `.tar.gz` archives, and uploads them as CI artifacts (released on tags).
+Pushing the tag `v<VERSION>-rc1` builds every variant and publishes a pre-release; `v<VERSION>`, on the same commit, builds
+nothing and publishes the files of the last candidate as the final release.
 
-### Build Matrix
+### Build matrix
 
-Defined in [`utils/build_matrix.py`](utils/build_matrix.py):
+| OS | Architecture | Compiler | Generator |
+|---|---|---|---|
+| Ubuntu 22.04, 24.04 | `x64` | GCC, Clang | Ninja |
+| Windows 10 | `x64` | MSVC | Visual Studio 2022 |
 
-| OS      | Arch | Compiler        | Generator                    |
-|---------|------|-----------------|------------------------------|
-| Linux   | x64  | GCC / CLANG     | Ninja (single-config)        |
-| Windows | x64  | MSVC            | VS 2022 (multi)                |
-
-Linux arm64 and non-MSVC Windows compilers are intentionally not built (OpenCV+CUDA).
-VS 2026 was removed: remote build fails downloading cuDNN (see top notice).
+A consumer with another generator or compiler of the same system takes the most compatible one. GitHub's runners have no
+GPU: the builds are compiled there, not run on CUDA.
 
 ---
 
 ## Consuming csopencvcuda
 
-[`csopencvcuda_config.py`](csopencvcuda_config.py) is the canonical configuration shipped inside every release bundle (`additional_files_list`). Consuming projects import it from their `dependencies/` folder through the csorchestrator manifest mechanism (same pattern as `csqt6_config.py` / `third_party_base_libs_config.py`).
+In the recipe of the project, with csorchestrator 1.0:
 
-> [!IMPORTANT]
-> `csopencvcuda_config.py` is intentionally **self-contained**: it imports only csorchestrator and the standard library, never project-local modules such as `utils.*`. The release bundle preserves relative paths, but consumers import the module from their own tree, so project-local imports would not resolve there.
-
-When consumed, `auto_install_csorchestrator_managed_libraries()`:
-
-1. adds `install_build_dependencies()` steps to the consumer pipeline (CUDA/cuDNN/apt environment replication);
-2. adds the steps to download the precompiled OpenCV archives, using `opencv_mapping()` to resolve the archive matching the consumer context.
-
-### Toolchain versions
-
-CUDA/cuDNN versions are single-sourced in `csopencvcuda_config.py` constants (`CUDA_VERSION`, `CUDNN_LINUX_VERSION`, `CUDNN_WINDOWS_VERSION`, ...) and consumed by the parameterized install scripts.
-
----
-
-## Project Layout
-
-```
-csopencvcuda/
-├── csopencvcuda_project.py     # Core pipeline definition and phases
-├── csopencvcuda_config.py      # Canonical config: deps + env install + mapping (included in release)
-├── utils/
-│   └── build_matrix.py         # OS, architecture, and generator matrix definitions
-├── tests/
-│   └── csopencvcuda/           # Unit tests for config mappings and build matrix
-├── docs/notes/                 # Reference notes (CUDA install links, local config dumps)
-└── .github/workflows/
-    └── csopencvcuda.yml         # [Autogenerated] GitHub Actions CI workflow (emitted by csopencvcuda_project.py)
+```python
+cv = p.provider("csopencvcuda", version="5.1.0-cuda.4")
+p.repo("myLibrary", ref="main").build(...).depends_on(cv["opencv"])
 ```
 
----
-
-## Local Execution Policy (Build Guard)
-
-**Do NOT run full local builds** of OpenCV+CUDA (executing all phases of `./csopencvcuda_project.py`): compiling OpenCV with CUDA requires large downloads, significant disk space and long build times. Only run unit tests (`pytest`) or workflow re-generation when checking local configuration logic.
+`find_package(OpenCV)` looks for that CUDA, with the `FindCUDA` installed with OpenCV. On Ubuntu the libraries OpenCV loads
+(`RUNTIME_PACKAGES`, `RUNTIME_PACKAGES_OF`) come with it, as for csopencvcpu. csopencvcpu and csopencvcuda have a package of
+the same name: a project takes one.
 
 ---
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+The scripts of this repository are licensed under the [MIT License](LICENSE). OpenCV keeps its own (Apache-2.0). CUDA and
+cuDNN are NVIDIA's, under its license: not in the packages, installed from NVIDIA's servers.

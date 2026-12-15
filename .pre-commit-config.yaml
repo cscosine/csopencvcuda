@@ -2,8 +2,6 @@
 # Project hooks: between the `project: begin` / `project: end` markers (they merge cleanly on `copier update`).
 fail_fast: false # using true is too annoying in development
 # --- project: begin (files no hook touches, a regex on the path: e.g. the upstream files of a copied library) ---
-# vendored: the FindCUDA module of CMake (Kitware, BSD-3-Clause), kept as upstream ships it
-exclude: ^cmake/FindCUDA
 # --- project: end ---
 
 repos:
@@ -73,6 +71,16 @@ repos:
     rev: v1.7.12
     hooks:
       - id: actionlint
+
+  # the GitHub workflow of the recipe and its retry one, at every commit (it takes less than a second): the recipe may
+  # read any file, e.g. its version in pyproject.toml; the venv's csorchestrator (./setup.sh)
+  - repo: local
+    hooks:
+      - id: workflow
+        name: The GitHub workflow and its retry one, regenerated
+        entry: csorchestrator --recipe csopencvcuda_project.py generate github --check
+        language: system
+        pass_filenames: false
 
   # --- project: begin (this repository's own hooks, between the two markers) ---
   # --- project: end ---

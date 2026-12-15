@@ -1,10 +1,10 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v1.5.1
+_commit: v1.5.1-2-gac75849
 _src_path: gh:cscosine/cs-project-template
 claude_plugins:
 - cscmake
 - csorchestrator
-csorchestrator_version: v0.1.4
+csorchestrator_version: next
 description: OpenCV 5 with CUDA built for Linux x64 and Windows
 kind: project
 project_name: csopencvcuda
