@@ -3,21 +3,31 @@
 eigen3 of third_party_base_libs, released as the package ``opencv``. CUDA and cuDNN are of the system: the scripts in
 ``nvidia/`` look for them and install them, for this project's builds and for those of its consumers.
 
-    csorchestrator --recipe csopencvcuda_project.py describe
-    csorchestrator --recipe csopencvcuda_project.py generate github
+    csorchestrator describe
+    csorchestrator generate github
 """
 
 from collections.abc import Mapping
 from pathlib import Path
 
-from csorchestrator.api.project import Project, standard_profiles
-from csorchestrator.api.recipe import Recipe
-from csorchestrator.backends.github_workflow import FromGit, Triggers
-from csorchestrator.domain.package import Use
-from csorchestrator.domain.platform import Architecture, Compiler, Generator, Host, OsVersion
-from csorchestrator.domain.system import On, Scripts, SystemSoftware
-from csorchestrator.toolbox import cscmake
-from csorchestrator.toolbox.cscmake import DEBUG, RELEASE, CsCMake
+from csorchestrator.api import (
+    DEBUG,
+    RELEASE,
+    Architecture,
+    Compiler,
+    CsCMake,
+    Generator,
+    Host,
+    On,
+    OsVersion,
+    Project,
+    Recipe,
+    Scripts,
+    SystemSoftware,
+    Triggers,
+    Use,
+    cscmake,
+)
 
 GIT = "https://github.com/cscosine"
 OPENCV = "5.1.0"
@@ -222,8 +232,6 @@ def create_recipe() -> Recipe:
 
     opencv.publish(version=OPENCV)  # OpenCV's version file has a name of its own
     return p.recipe(
-        profiles=standard_profiles(),
         # Sunday 14:30 CET: hours long, so before the queue of the other projects (20:00)
         triggers=Triggers(branches=("main",), schedule="30 13 * * 0"),
-        csorchestrator=FromGit("next"),
     )
