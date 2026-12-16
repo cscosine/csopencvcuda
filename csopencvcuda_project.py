@@ -34,7 +34,7 @@ OPENCV = "5.1.0"
 VERSION = f"{OPENCV}-cuda.4"
 """Of the release: OpenCV's, then our build level. Its tags, on one commit: ``v<VERSION>-rc1`` builds and publishes a
 candidate, ``v<VERSION>`` publishes the last one as the final."""
-CSCMAKE_REF = "v1.4.0-rc3"
+CSCMAKE_REF = "v1.4.0"
 """The first csCMake with csCMake in ``<workspace>/src/csCMake`` (its ``src`` layouts)."""
 OPENCV_REF = "feature/csorchestrator-1.0-cuda"
 """The fork's branch ``cuda`` on csCMake's ``src`` layout, until the move to 1.0 is merged."""
