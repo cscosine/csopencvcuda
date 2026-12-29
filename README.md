@@ -80,7 +80,7 @@ select = [
 ]
 ```
 
-`csorchestrator --recipe csopencvcuda_project.py run -p configure --variant gcc`: OpenCV's summary says the version of CUDA
+`csorchestrator --recipe csopencvcuda_project.py run -p configure --compiler gcc`: OpenCV's summary says the version of CUDA
 and cuDNN it found.
 
 ---
