@@ -31,7 +31,7 @@ from csorchestrator.api import (
 
 GIT = "https://github.com/cscosine"
 OPENCV = "5.1.0"
-VERSION = f"{OPENCV}-cuda.1"
+VERSION = f"{OPENCV}-cuda.2"
 """Of the release: OpenCV's, then our build level. Its tags, on one commit: ``v<VERSION>-rc1`` builds and publishes a
 candidate, ``v<VERSION>`` publishes the last one as the final."""
 CSCMAKE_REF = "v1.0.0"
